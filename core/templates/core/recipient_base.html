@@ -1,0 +1,5 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>{% block title %}{{ req.org.name }}{% endblock %}</title><link rel="stylesheet" href="{% static 'core/app.css' %}"></head>
+<body class="recipient"><main class="wrap phone">{% include "core/_messages.html" %}{% block content %}{% endblock %}
+<p class="foot muted small">Private link for {{ req.recipient_name|default:"you" }}. Please don't forward it.</p></main></body></html>

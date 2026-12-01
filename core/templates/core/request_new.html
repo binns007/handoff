@@ -1,0 +1,6 @@
+{% extends "core/base.html" %}{% block title %}New request · Handoff{% endblock %}
+{% block content %}<section class="narrow"><h1>New request</h1>
+<p class="muted">Choose a list or type your own. The recipient gets a private link by email or text. No account needed.</p>
+<form method="post">{% csrf_token %}{% include "core/_form.html" %}<button class="btn">Send request</button></form>
+<details class="packs"><summary>What's in each ready-made list?</summary>
+{% for p in packs %}<p><strong>{{ p.name }}</strong> <span class="muted">({{ p.industry }})</span><br>{% for i in p.items.all %}{{ i.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details></section>{% endblock %}

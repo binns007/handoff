@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% block title %}Requests · Handoff{% endblock %}
+{% block content %}
+<div class="bar"><h1>Requests</h1><a class="btn" href="{% url 'request_new' %}">New request</a></div>
+<div class="filters"><a href="{% url 'dashboard' %}" {% if not status %}class="on"{% endif %}>All</a>
+{% for v, l in choices %}<a href="?status={{ v }}" {% if status == v %}class="on"{% endif %}>{{ l }}</a>{% endfor %}</div>
+{% for req in requests %}
+<a class="card row" href="{% url 'request_detail' req.pk %}">
+<div><strong>{{ req.title }}</strong><div class="muted">{{ req.recipient_name }}{% if req.due_at %} · due {{ req.due_at|date:"M j" }}{% endif %}</div></div>
+<div class="grow">{% include "core/_track.html" %}<div class="muted small">{{ req.verified_count }} of {{ req.required_count }} verified</div></div>
+<span class="badge st-{{ req.status }}">{{ req.get_status_display }}</span></a>
+{% empty %}<div class="empty"><h2>No requests yet</h2><p>Send your first one: pick a ready-made list, add who it's for, and we'll handle the follow-up.</p><a class="btn" href="{% url 'request_new' %}">Send a request</a></div>{% endfor %}
+{% endblock %}

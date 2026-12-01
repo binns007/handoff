@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}{{ req.title }} · Handoff{% endblock %}
+{% block content %}
+<div class="bar"><div><h1>{{ req.title }}</h1><p class="muted">For {{ req.recipient_name }}{% if req.recipient_email %} · {{ req.recipient_email }}{% endif %}{% if req.recipient_phone %} · {{ req.recipient_phone }}{% endif %}</p></div><span class="badge st-{{ req.status }}">{{ req.get_status_display }}</span></div>
+{% include "core/_track.html" %}
+<div class="actions">
+{% if req.status == 'open' %}<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn ghost" name="action" value="remind">Send reminder</button></form>
+<form method="post" action="{% url 'request_action' req.pk %}" onsubmit="return confirm('Cancel this request? The link will stop working.')">{% csrf_token %}<button class="btn ghost danger" name="action" value="cancel">Cancel request</button></form>{% endif %}
+{% if req.status == 'complete' %}<a class="btn" href="{% url 'request_zip' req.pk %}">Download packet (zip)</a>
+<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn ghost" name="action" value="redeliver">Send to webhook again</button></form>{% endif %}</div>
+{% if req.status == 'open' %}<p class="muted small">Recipient link (already sent): <code>{{ link }}</code></p>{% endif %}
+<h2>Items</h2>
+{% for i in req.items.all %}<div class="card item"><div class="itemhead"><div><strong>{{ i.label }}</strong>{% if not i.required %} <span class="muted">(optional)</span>{% endif %}
+<div class="muted small">{{ i.message }}{% if i.text_value %} Answer: <strong>{{ i.text_value }}</strong>{% endif %}</div></div><span class="badge st-{{ i.status }}">{{ i.get_status_display }}</span></div>
+{% for s in i.submissions.all %}<div class="sub small"><a href="{% url 'submission_file' req.pk s.pk %}?view=1" target="_blank" rel="noopener">{{ s.original_name }}</a> · {{ s.created_at|date:"M j, g:i a" }} · {{ s.get_status_display }}{% for c in s.result.checks %} · {{ c.name }}: {% if c.ok %}ok{% elif c.ok == False %}failed{% else %}not checked{% endif %}{% endfor %}</div>{% endfor %}
+{% if i.status == 'needs_review' or i.status == 'needs_fix' and i.submissions.all %}{% if req.status == 'open' %}
+<form method="post" action="{% url 'item_review' req.pk i.pk %}" class="review">{% csrf_token %}<input name="note" placeholder="Note to recipient (optional)" maxlength="300">
+<button class="btn" name="decision" value="approve">Approve</button><button class="btn ghost danger" name="decision" value="reject">Ask for a new one</button></form>{% endif %}{% endif %}</div>{% endfor %}
+<h2>Activity</h2><ul class="log">{% for e in events %}<li><span class="muted">{{ e.created_at|date:"M j, g:i a" }}</span> {{ e.action }} <span class="muted">by {{ e.actor }}</span></li>{% endfor %}</ul>
+{% endblock %}

@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: handoff, POSTGRES_PASSWORD: handoff, POSTGRES_DB: handoff}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  web:
+    build: .
+    env_file: .env
+    depends_on: [db]
+    ports: ["8000:8000"]
+    volumes: [media:/data/private_media]
+  scheduler:   # reminders, webhook retries, retention purge
+    build: .
+    env_file: .env
+    depends_on: [web]
+    volumes: [media:/data/private_media]
+    command: >
+      sh -c 'while true; do
+      python manage.py retry_deliveries; python manage.py send_reminders;
+      if [ "$$(date +%H%M)" = "0300" ]; then python manage.py purge_expired; fi; sleep 300; done'
+volumes: {pgdata: {}, media: {}}

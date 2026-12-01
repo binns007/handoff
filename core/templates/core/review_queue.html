@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}{% block title %}To review · Handoff{% endblock %}
+{% block content %}<h1>To review</h1>
+{% for i in items %}<div class="card item"><div class="itemhead"><div><strong>{{ i.label }}</strong><div class="muted small">{{ i.request.recipient_name }} · {{ i.request.title }}</div></div></div>
+{% with s=i.submissions.all.0 %}{% if s %}<div class="sub small"><a href="{% url 'submission_file' i.request.pk s.pk %}?view=1" target="_blank" rel="noopener">Open {{ s.original_name }}</a> · {{ s.message|default:i.message }}</div>{% endif %}{% endwith %}
+<form method="post" action="{% url 'item_review' i.request.pk i.pk %}" class="review">{% csrf_token %}<input type="hidden" name="next" value="/review/"><input name="note" placeholder="Note to recipient (optional)" maxlength="300">
+<button class="btn" name="decision" value="approve">Approve</button><button class="btn ghost danger" name="decision" value="reject">Ask for a new one</button></form></div>
+{% empty %}<div class="empty"><h2>Nothing to review</h2><p>Items that need a person's eyes will show up here.</p></div>{% endfor %}{% endblock %}

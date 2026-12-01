@@ -1,0 +1,13 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Handoff{% endblock %}</title><link rel="stylesheet" href="{% static 'core/app.css' %}"></head>
+<body>
+<header class="top"><a class="brand" href="{% url 'dashboard' %}">Handoff</a>
+{% if user.is_authenticated and current_org %}
+<nav><a href="{% url 'dashboard' %}">Requests</a>
+<a href="{% url 'review_queue' %}">To review{% if review_count %} <span class="count">{{ review_count }}</span>{% endif %}</a>
+<a href="{% url 'settings' %}">Settings</a></nav>
+<form method="post" action="{% url 'logout' %}" class="inline">{% csrf_token %}<span class="who">{{ current_org.name }}</span><button class="link">Sign out</button></form>
+{% endif %}</header>
+<main class="wrap">{% include "core/_messages.html" %}{% block content %}{% endblock %}</main>
+</body></html>

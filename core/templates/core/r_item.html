@@ -1,0 +1,14 @@
+{% extends "core/recipient_base.html" %}
+{% block content %}
+<p><a href="{% url 'r_home' req.token %}">Back to the list</a></p>
+<h1>{{ item.label }}</h1>
+{% if item.help_text %}<p class="muted">{{ item.help_text }}</p>{% endif %}
+{% if item.status == 'needs_fix' and item.message %}<p class="msg error">{{ item.message }}</p>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+{% if item.kind == 'document' %}<label class="drop" for="id_file"><span>Take a photo or choose a file</span><small>PDF, JPG or PNG, up to 15 MB</small></label>
+<input id="id_file" type="file" name="file" accept="application/pdf,image/*" required>
+<button class="btn big" id="go">Upload</button>
+{% else %}<div class="field"><label for="id_value">Your answer</label><input id="id_value" name="value" maxlength="500" required autocomplete="off"></div><button class="btn big">Save answer</button>{% endif %}
+</form>
+<script>document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit',function(){var b=f.querySelector('button.btn');if(b){b.disabled=true;b.textContent='Checking…';}});});</script>
+{% endblock %}

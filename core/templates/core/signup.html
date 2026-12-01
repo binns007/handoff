@@ -1,0 +1,5 @@
+{% extends "core/base.html" %}{% block title %}Create account · Handoff{% endblock %}
+{% block content %}<section class="narrow"><h1>Get what you need from anyone, without the chasing</h1>
+<p class="muted">Create your account, pick a ready-made list, and send your first request in about two minutes.</p>
+<form method="post">{% csrf_token %}{% include "core/_form.html" %}<button class="btn">Create account</button></form>
+<p class="muted">Already have an account? <a href="{% url 'login' %}">Sign in</a></p></section>{% endblock %}

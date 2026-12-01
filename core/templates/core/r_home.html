@@ -1,0 +1,16 @@
+{% extends "core/recipient_base.html" %}
+{% block content %}
+<h1>{{ req.org.name }} needs {{ items|length }} thing{{ items|length|pluralize }} from you</h1>
+{% if req.message %}<p class="note">{{ req.message }}</p>{% endif %}
+{% include "core/_track.html" %}
+{% if not req.consent_at %}
+<p>Before you start: {{ req.org.name }} will receive and store what you upload to process this request. We keep a record of what was sent and when.</p>
+<form method="post">{% csrf_token %}<label class="check"><input type="checkbox" name="consent" value="1" required> I agree to share these items with {{ req.org.name }}</label><button class="btn big">Continue</button></form>
+{% else %}
+{% if req.status == 'complete' %}<p class="msg success">All done. {{ req.org.name }} has everything. Thank you!</p>
+{% elif req.recipient_done %}<p class="msg info">You've sent everything. {{ req.org.name }} is reviewing it and will contact you if anything else is needed.</p>{% endif %}
+{% for i in items %}<a class="card item tap" {% if i.status != 'verified' and req.status == 'open' %}href="{% url 'r_item' req.token i.pk %}"{% endif %}>
+<div class="itemhead"><div><strong>{{ i.label }}</strong>{% if not i.required %} <span class="muted">(optional)</span>{% endif %}
+{% if i.status == 'needs_fix' %}<div class="small err">{{ i.message }}</div>{% elif i.help_text and i.status == 'pending' %}<div class="muted small">{{ i.help_text }}</div>{% endif %}</div>
+<span class="badge st-{{ i.status }}">{{ i.get_status_display }}</span></div></a>{% endfor %}
+{% endif %}{% endblock %}
