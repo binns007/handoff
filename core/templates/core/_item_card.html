@@ -1,0 +1,28 @@
+{% load handoff %}{% with sub=item.submissions.all.0 %}
+<article class="card item" id="item-{{ item.pk }}">
+<div class="itemhead"><div class="row" style="justify-content:flex-start;align-items:flex-start;gap:.8rem">
+<span class="ico"><svg class="icon"><use href="#{{ item.kind|kind_icon }}"/></svg></span>
+<div><h3>{{ item.label }}{% if not item.required %} <span class="muted small">(optional)</span>{% endif %}</h3>
+{% if show_req %}<a class="small" href="{% url 'request_detail' item.request.pk %}">{{ item.request.recipient_name }} &middot; {{ item.request.title }}</a>{% endif %}
+{% if item.message and item.status != 'verified' %}<p class="small muted">{{ item.message }}</p>{% endif %}</div></div>
+<span class="badge st-{{ item.status }}">{{ item.get_status_display }}</span></div>
+
+{% if item.text_value %}<div class="subline"><b>Answer:</b> <span style="white-space:pre-wrap">{{ item.text_value }}</span></div>{% endif %}
+
+{% if sub %}
+<div class="preview">{% if sub.is_image %}<img loading="lazy" src="{% url 'submission_file' item.request.pk sub.pk %}?view=1" alt="Uploaded {{ item.label }}">
+{% elif sub.content_type == 'pdf' %}<iframe loading="lazy" title="Uploaded {{ item.label }}" src="{% url 'submission_file' item.request.pk sub.pk %}?view=1"></iframe>{% endif %}</div>
+<div class="small muted">Uploaded {{ sub.created_at|date:"j M, g:i a" }} &middot; {{ sub.size|filesizeformat }}
+&middot; <a href="{% url 'submission_file' item.request.pk sub.pk %}">Download</a>{% if item.submissions.all|length > 1 %} &middot; {{ item.submissions.all|length }} attempts{% endif %}</div>
+{% if sub.result.ai %}<div class="ai"><b>What the AI read:</b> {{ sub.result.ai.detected_type }} ({% widthratio sub.result.ai.confidence 1 100 %}% sure){% if sub.result.ai.name %}, name <b>{{ sub.result.ai.name }}</b>{% endif %}{% if sub.result.ai.expiry %}, valid to {{ sub.result.ai.expiry }}{% endif %}
+{% if sub.result.ai.fields %}<ul>{% for f in sub.result.ai.fields %}<li>{{ f.name }}: {{ f.value }}</li>{% endfor %}</ul>{% endif %}
+{% if sub.result.ai.issues %}<ul>{% for i in sub.result.ai.issues %}<li class="err">{{ i }}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
+{% if sub.result.checks %}<div class="reasons">{% for c in sub.result.checks %}<span class="badge {{ c.ok|check_class }}" title="{{ c.detail }}">{{ c.name }}</span>{% endfor %}</div>{% endif %}
+{% endif %}
+
+{% if item.status == 'needs_review' or item.status == 'needs_fix' and sub %}{% if item.request.status == 'open' %}
+<form method="post" action="{% url 'item_review' item.request.pk item.pk %}" class="review">{% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+<input name="note" maxlength="300" aria-label="Note to the recipient" placeholder="If sending back, tell them what to fix">
+<button class="btn sm" name="decision" value="approve"><svg class="icon"><use href="#i-check"/></svg>Approve</button>
+<button class="btn sm danger" name="decision" value="reject">Send back</button></form>{% endif %}{% endif %}
+</article>{% endwith %}

@@ -1,6 +1,73 @@
-{% extends "core/base.html" %}{% block title %}New request · Handoff{% endblock %}
-{% block content %}<section class="narrow"><h1>New request</h1>
-<p class="muted">Choose a list or type your own. The recipient gets a private link by email or text. No account needed.</p>
-<form method="post">{% csrf_token %}{% include "core/_form.html" %}<button class="btn">Send request</button></form>
-<details class="packs"><summary>What's in each ready-made list?</summary>
-{% for p in packs %}<p><strong>{{ p.name }}</strong> <span class="muted">({{ p.industry }})</span><br>{% for i in p.items.all %}{{ i.label }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endfor %}</details></section>{% endblock %}
+{% extends "core/base.html" %}{% load static %}{% block title %}New request · Handoff{% endblock %}
+{% block content %}
+<noscript><style>.pane,.pane[hidden]{display:block!important}.pane[data-pane="2"],.stepper{display:none!important}</style></noscript>
+<ol class="stepper" aria-label="Progress" id="stepper">
+<li class="s on" data-s="1"><span class="n">1</span><span class="lbl">Describe</span></li><li class="ln" aria-hidden="true"></li>
+<li class="s" data-s="2"><span class="n">2</span><span class="lbl">Check the list</span></li><li class="ln" aria-hidden="true"></li>
+<li class="s" data-s="3"><span class="n">3</span><span class="lbl">Send</span></li>
+</ol>
+
+<form method="post" id="builder" novalidate data-draft-url="{% url 'request_draft' %}" data-step="{{ step }}">
+{% csrf_token %}
+<input type="hidden" name="items_json" id="items_json" value="{{ items_json_value }}">
+
+<section class="pane on" data-pane="1" aria-labelledby="h1">
+<h1 id="h1" tabindex="-1">What do you need from them?</h1>
+<p class="lead">Write it the way you'd say it. We'll turn it into a form with an upload for every document and a box for every question.</p>
+<div class="composer">
+<label class="sr" for="prompt">Describe what you need</label>
+<textarea id="prompt" rows="4" maxlength="2000" placeholder="e.g. Need his PAN card, Aadhaar and ask him how he heard about this role" autofocus></textarea>
+<div class="foot"><span class="small muted">{% if ai_on %}<svg class="icon" style="color:var(--accent)"><use href="#i-spark"/></svg> AI reads your note{% else %}Name the documents and questions, separated by commas{% endif %}</span>
+<button type="button" class="btn" id="build"><svg class="icon"><use href="#i-spark"/></svg><span>Build my list</span></button></div>
+</div>
+<p class="small err" id="draft-err" role="alert" hidden></p>
+<div class="chips" aria-label="Examples">{% for e in examples %}<button type="button" class="chip" data-example="{{ e }}">{{ e }}</button>{% endfor %}</div>
+<div class="packs"><h2>Or start from a template</h2>
+<div class="packlist">{% for p in packs %}<button type="button" class="pack" data-pack="{{ p.slug }}"><b>{{ p.name }}</b><span>{{ p.industry }} &middot; {{ p.count }} item{{ p.count|pluralize }}</span></button>{% endfor %}</div></div>
+<noscript><div class="card"><h3>Pick a list</h3>
+{% include "core/_field.html" with f=form.pack %}{% include "core/_field.html" with f=form.custom_items %}
+<p class="small muted">Turn on JavaScript to describe it in plain English.</p></div></noscript>
+</section>
+
+<section class="pane" data-pane="2" aria-labelledby="h2" hidden>
+<h1 id="h2" tabindex="-1">Here's what they'll be asked for</h1>
+<p class="source" id="source"></p>
+<div id="items" aria-live="polite"></div>
+<div class="addrow" role="group" aria-label="Add something">
+<button type="button" class="btn quiet sm" data-add="document"><svg class="icon"><use href="#i-plus"/></svg>Document</button>
+<button type="button" class="btn quiet sm" data-add="text"><svg class="icon"><use href="#i-plus"/></svg>Question</button>
+<button type="button" class="btn quiet sm" data-add="choice"><svg class="icon"><use href="#i-plus"/></svg>Pick one</button>
+<button type="button" class="btn quiet sm" data-add="date"><svg class="icon"><use href="#i-plus"/></svg>Date</button>
+<button type="button" class="btn quiet sm" data-add="signature"><svg class="icon"><use href="#i-plus"/></svg>Signature</button>
+</div>
+<p class="small err" id="items-err" role="alert" hidden></p>
+<div class="sendbar"><button type="button" class="btn quiet" data-back><svg class="icon"><use href="#i-left"/></svg>Edit my note</button>
+<button type="button" class="btn" id="to-send">Looks right<svg class="icon"><use href="#i-right"/></svg></button></div>
+</section>
+
+<section class="pane" data-pane="3" aria-labelledby="h3" hidden>
+<h1 id="h3" tabindex="-1">Who should we send it to?</h1>
+<div class="recap" id="recap"></div>
+{% if form.non_field_errors or form.items_json.errors or form.custom_items.errors or form.pack.errors %}<div class="msg error" role="alert">
+{{ form.non_field_errors|join:" " }} {{ form.items_json.errors|join:" " }} {{ form.custom_items.errors|join:" " }} {{ form.pack.errors|join:" " }}</div>{% endif %}
+<div class="field"><label for="id_recipient_name">Their name</label><input id="id_recipient_name" name="recipient_name" maxlength="120" autocomplete="off" value="{{ form.recipient_name.value|default_if_none:'' }}" required>
+{% for e in form.recipient_name.errors %}<small class="err" role="alert">{{ e }}</small>{% endfor %}</div>
+<div class="grid2">
+<div class="field"><label for="id_recipient_phone">Mobile number</label><input id="id_recipient_phone" name="recipient_phone" type="tel" inputmode="tel" autocomplete="off" placeholder="{{ phone_hint }}" value="{{ form.recipient_phone.value|default_if_none:'' }}">
+{% for e in form.recipient_phone.errors %}<small class="err" role="alert">{{ e }}</small>{% endfor %}</div>
+<div class="field"><label for="id_recipient_email">Email</label><input id="id_recipient_email" name="recipient_email" type="email" inputmode="email" autocomplete="off" value="{{ form.recipient_email.value|default_if_none:'' }}">
+{% for e in form.recipient_email.errors %}<small class="err" role="alert">{{ e }}</small>{% endfor %}</div>
+</div>
+<p class="small muted" style="margin-top:-.4rem">Either one works. We send the link by text and email, and you can also share it on WhatsApp afterwards.</p>
+<div class="grid2">{% include "core/_field.html" with f=form.due_at %}{% include "core/_field.html" with f=form.title %}</div>
+{% include "core/_field.html" with f=form.message %}
+<details class="details" {% if form.more_recipients.errors or form.more_recipients.value %}open{% endif %}><summary>Send the same list to more people</summary>
+{% include "core/_field.html" with f=form.more_recipients %}</details>
+{% include "core/_field.html" with f=form.save_template %}
+<p class="small err" id="send-err" role="alert" hidden></p>
+<div class="sendbar"><button type="button" class="btn quiet" data-back><svg class="icon"><use href="#i-left"/></svg>Back</button>
+<button type="submit" class="btn" id="send"><svg class="icon"><use href="#i-send"/></svg><span>Send request</span></button></div>
+</section>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'core/builder.js' %}" defer></script>{% endblock %}

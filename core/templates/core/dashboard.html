@@ -1,12 +1,39 @@
 {% extends "core/base.html" %}{% block title %}Requests · Handoff{% endblock %}
 {% block content %}
-<div class="bar"><h1>Requests</h1><a class="btn" href="{% url 'request_new' %}">New request</a></div>
-<div class="filters"><a href="{% url 'dashboard' %}" {% if not status %}class="on"{% endif %}>All</a>
-{% for v, l in choices %}<a href="?status={{ v }}" {% if status == v %}class="on"{% endif %}>{{ l }}</a>{% endfor %}</div>
-{% for req in requests %}
-<a class="card row" href="{% url 'request_detail' req.pk %}">
-<div><strong>{{ req.title }}</strong><div class="muted">{{ req.recipient_name }}{% if req.due_at %} · due {{ req.due_at|date:"M j" }}{% endif %}</div></div>
-<div class="grow">{% include "core/_track.html" %}<div class="muted small">{{ req.verified_count }} of {{ req.required_count }} verified</div></div>
-<span class="badge st-{{ req.status }}">{{ req.get_status_display }}</span></a>
-{% empty %}<div class="empty"><h2>No requests yet</h2><p>Send your first one: pick a ready-made list, add who it's for, and we'll handle the follow-up.</p><a class="btn" href="{% url 'request_new' %}">Send a request</a></div>{% endfor %}
+<div class="bar"><div><h1>Requests</h1><p class="muted">Everything you've asked for, and where it stands.</p></div>
+<a class="btn" href="{% url 'request_new' %}"><svg class="icon"><use href="#i-spark"/></svg>New request</a></div>
+
+{% if total %}
+<div class="stats">
+<div class="stat"><b>{{ stats.open }}</b><span>Waiting on people</span></div>
+<div class="stat {% if stats.to_review %}hot{% endif %}"><b>{{ stats.to_review }}</b><span>Ready for your review</span></div>
+<div class="stat"><b>{{ stats.complete }}</b><span>Completed</span></div>
+<div class="stat"><b>{% if stats.avg_days is not None %}{{ stats.avg_days }}d{% else %}&ndash;{% endif %}</b><span>Average time to finish</span></div>
+<div class="stat"><b>{{ stats.hours_saved }}h</b><span>Staff time saved</span></div>
+{% if stats.completion_rate is not None %}<div class="stat"><b>{{ stats.completion_rate }}%</b><span>Finish rate</span></div>{% endif %}
+</div>
+<div class="toolbar">
+<form method="get" role="search"><svg class="icon"><use href="#i-search"/></svg><label class="sr" for="q">Search requests</label>
+<input id="q" name="q" value="{{ q }}" placeholder="Search by name, email, phone or reference" autocomplete="off">{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}</form>
+<div class="filters">{% for key, label in chips %}<a href="?{% if key %}status={{ key }}{% endif %}{% if q %}{% if key %}&{% endif %}q={{ q|urlencode }}{% endif %}" class="{% if key == status %}on{% endif %}">{{ label }}</a>{% endfor %}</div>
+</div>
+{% endif %}
+
+{% for r in page %}
+<a class="card rq" href="{% url 'request_detail' r.pk %}">
+<span class="avatar" aria-hidden="true">{{ r.recipient_name|slice:":1"|upper }}</span>
+<div><h3>{{ r.recipient_name }}</h3><div class="meta muted small"><span>{{ r.title }}</span>
+{% if r.is_overdue %}<span class="err">Overdue</span>{% elif r.due_at and r.status == 'open' %}<span>Due {{ r.due_at|date:"j M" }}</span>{% endif %}
+{% if r.status == 'open' %}<span><span class="dot {% if r.opened_at %}on{% endif %}"></span>{% if r.opened_at %}Opened{% else %}Not opened yet{% endif %}</span>{% endif %}</div></div>
+<div class="grow">{% include "core/_track.html" with r=r %}<span class="small muted">{{ r.verified_count }} of {{ r.required_count }} verified{% if r.review_count %} &middot; {{ r.review_count }} to review{% endif %}</span></div>
+<span class="badge st-{{ r.status }}">{{ r.get_status_display }}</span>
+</a>
+{% empty %}
+{% if total %}<div class="empty"><h2>Nothing matches</h2><p>Try a different search or filter.</p><a class="btn quiet" href="{% url 'dashboard' %}">Clear filters</a></div>
+{% else %}<div class="empty"><h2>Ask for your first documents</h2><p>Type what you need in plain English, like <em>"PAN card, Aadhaar and how they heard about us"</em>. We'll build the form and send the link.</p>
+<a class="btn" href="{% url 'request_new' %}"><svg class="icon"><use href="#i-spark"/></svg>Create a request</a></div>{% endif %}
+{% endfor %}
+
+{% if page.has_other_pages %}<div class="pager">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}{% if status %}&status={{ status }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">Newer</a>{% endif %}
+<span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>{% if page.has_next %}<a href="?page={{ page.next_page_number }}{% if status %}&status={{ status }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">Older</a>{% endif %}</div>{% endif %}
 {% endblock %}

@@ -1,1 +1,1 @@
-<div class="track" role="img" aria-label="{{ req.verified_count }} of {{ req.required_count }} items verified">{% for i in req.items.all %}<span class="seg seg-{{ i.status }}" title="{{ i.label }}: {{ i.get_status_display }}"></span>{% endfor %}</div>
+<div class="track" role="img" aria-label="{{ r.verified_count }} of {{ r.required_count }} items verified">{% for i in r.required_items %}<span class="seg seg-{{ i.status }}"></span>{% endfor %}</div>

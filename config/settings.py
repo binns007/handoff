@@ -44,6 +44,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "core.middleware.SecurityHeadersMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -60,6 +61,13 @@ TEMPLATES = [{
 
 DATABASES = {"default": dj_database_url.config(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60)}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Cache backs rate limiting. Use Redis (REDIS_URL) when running more than one process.
+if env("REDIS_URL"):
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": env("REDIS_URL")}}
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "handoff"}}
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
@@ -70,7 +78,7 @@ LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/login/"
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = env("TIME_ZONE", "America/New_York")
+TIME_ZONE = env("TIME_ZONE", "Asia/Kolkata")
 USE_TZ = True
 
 STATIC_URL = "/static/"
@@ -82,16 +90,32 @@ STORAGES = {
 # Uploaded documents are PRIVATE: never served as static/media, only through authenticated views.
 MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "private_media")))
 FILE_UPLOAD_PERMISSIONS = 0o640
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024  # non-file request bodies (JSON, forms)
 
 # ---- Handoff behaviour ----
 ALLOW_SIGNUP = flag("ALLOW_SIGNUP", True)
+DEFAULT_COUNTRY = env("DEFAULT_COUNTRY", "IN").upper()  # how bare 10-digit phone numbers are read: IN or US
 REQUEST_TTL_DAYS = int(env("REQUEST_TTL_DAYS", "30"))
 MAX_UPLOAD_MB = int(env("MAX_UPLOAD_MB", "15"))
 MAX_ATTEMPTS_PER_ITEM = int(env("MAX_ATTEMPTS_PER_ITEM", "8"))
 MAX_DELIVERY_ATTEMPTS = int(env("MAX_DELIVERY_ATTEMPTS", "6"))
+HOURS_SAVED_PER_PACKET = float(env("HOURS_SAVED_PER_PACKET", "1"))  # used by the dashboard's value tile
 WEBHOOK_ALLOW_PRIVATE = flag("WEBHOOK_ALLOW_PRIVATE", DEBUG or TESTING)  # SSRF guard; keep off in production
 TRUST_X_FORWARDED_FOR = flag("TRUST_X_FORWARDED_FOR")  # only behind a proxy that sets it
-VALIDATION_HOOKS = [h for h in env("VALIDATION_HOOKS", "").split(",") if h]  # dotted paths, e.g. an AI validator
+VALIDATION_HOOKS = [h for h in env("VALIDATION_HOOKS", "").split(",") if h]  # dotted paths, e.g. a custom validator
+
+# ---- AI (optional: everything still works without a key) ----
+ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL = env("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+AI_TIMEOUT = int(env("AI_TIMEOUT", "25"))
+AI_AUTO_VERIFY_CONFIDENCE = float(env("AI_AUTO_VERIFY_CONFIDENCE", "0.9"))  # below this a person reviews
+AI_REJECT_CONFIDENCE = float(env("AI_REJECT_CONFIDENCE", "0.85"))  # a confident mismatch goes back to the sender
+
+# ---- Rate limits (per window in seconds) ----
+THROTTLE = {
+    "login": (10, 300), "signup": (10, 3600), "draft": (30, 300),
+    "upload": (40, 600), "api": (120, 60), "recipient": (240, 60),
+}
 
 # ---- Notifications ----
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Handoff <no-reply@localhost>")
@@ -113,6 +137,7 @@ TWILIO_FROM_NUMBER = env("TWILIO_FROM_NUMBER", "")
 FORCE_HTTPS = flag("FORCE_HTTPS", not (DEBUG or TESTING))
 if FORCE_HTTPS:
     SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz/$"]  # load balancers probe over plain http
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
@@ -120,6 +145,7 @@ if FORCE_HTTPS:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"

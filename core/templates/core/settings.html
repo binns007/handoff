@@ -1,12 +1,32 @@
 {% extends "core/base.html" %}{% block title %}Settings · Handoff{% endblock %}
-{% block content %}<section class="narrow"><h1>Settings</h1>
-<h2>Delivery and reminders</h2>
-<form method="post">{% csrf_token %}<input type="hidden" name="action" value="org">{% include "core/_form.html" %}<button class="btn">Save settings</button></form>
-{% if org.webhook_url %}<p class="muted small">Signing secret: <code>{{ org.webhook_secret }}</code> · Each delivery carries <code>X-Handoff-Signature</code> (HMAC-SHA256 of <code>timestamp.body</code>).</p>
-<form method="post">{% csrf_token %}<button class="btn ghost" name="action" value="rotate_secret">Create new secret</button></form>{% endif %}
+{% block content %}
+<h1>Settings</h1>
+<form method="post" novalidate>{% csrf_token %}<input type="hidden" name="action" value="org">
+<h2>Reminders and retention</h2><div class="card">
+{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<div class="grid2">{% include "core/_field.html" with f=form.reminder_every_days %}{% include "core/_field.html" with f=form.max_reminders %}</div>
+{% include "core/_field.html" with f=form.retention_days %}{% include "core/_field.html" with f=form.notify_on_complete %}</div>
+<h2>Your brand</h2><div class="card">{% include "core/_field.html" with f=form.brand_color %}<p class="small muted">Recipients see this colour and your business name, never ours.</p></div>
+<h2>AI checks</h2><div class="card">{% include "core/_field.html" with f=form.ai_validation %}
+<p class="small muted">{% if ai_on %}AI is available on this server.{% else %}AI isn't set up on this server, so uploads use the built-in checks and a person reviews photos.{% endif %}</p></div>
+<h2>Deliver finished packets</h2><div class="card">{% include "core/_field.html" with f=form.webhook_url %}
+{% if org.webhook_secret %}<p class="small">Signing secret <code>{{ org.webhook_secret }}</code></p>{% endif %}</div>
+<p><button class="btn">Save settings</button></p></form>
+{% if org.webhook_secret %}<form method="post">{% csrf_token %}<button class="btn quiet sm" name="action" value="rotate_secret">Create a new signing secret</button></form>{% endif %}
+
 <h2>API keys</h2>
-{% if new_key %}<p class="msg success">Copy this key now. It won't be shown again:<br><code>{{ new_key }}</code></p>{% endif %}
-{% for k in keys %}<div class="card row"><div><strong>{{ k.name }}</strong><div class="muted small">{{ k.prefix }}… · {% if k.last_used_at %}last used {{ k.last_used_at|date:"M j" }}{% else %}never used{% endif %}</div></div>
-<form method="post">{% csrf_token %}<input type="hidden" name="key_id" value="{{ k.pk }}"><button class="btn ghost danger" name="action" value="revoke_key">Revoke</button></form></div>{% endfor %}
-<form method="post" class="review">{% csrf_token %}<input name="name" placeholder="Key name, e.g. My CRM" maxlength="80"><button class="btn ghost" name="action" value="new_key">Create key</button></form>
-<p class="muted small">Create a request: <code>POST {{ site_url }}/api/v1/requests/</code> with <code>Authorization: Bearer &lt;key&gt;</code> and JSON like <code>{"title":"Onboarding","recipient":{"name":"Ana","email":"ana@example.com"},"pack":"subcontractor-onboarding"}</code></p></section>{% endblock %}
+{% if new_key %}<div class="card note"><b>Copy this key now. It won't be shown again.</b><p><code>{{ new_key }}</code></p></div>{% endif %}
+{% for k in keys %}<div class="card row"><div><b>{{ k.name }}</b> <code>{{ k.prefix }}…</code><div class="small muted">Created {{ k.created_at|date:"j M Y" }}{% if k.last_used_at %} &middot; last used {{ k.last_used_at|timesince }} ago{% endif %}</div></div>
+<form method="post">{% csrf_token %}<input type="hidden" name="key_id" value="{{ k.pk }}"><button class="btn danger sm" name="action" value="revoke_key">Revoke</button></form></div>{% empty %}<p class="muted">No keys yet.</p>{% endfor %}
+<form method="post" class="row" style="justify-content:flex-start;margin-top:.6rem">{% csrf_token %}<label class="sr" for="kn">Key name</label><input id="kn" name="name" placeholder="Name, e.g. HR system" style="max-width:260px"><button class="btn quiet" name="action" value="new_key">Create key</button></form>
+<details class="details"><summary>Create a request from your own software</summary>
+<pre class="card" style="overflow:auto;font-size:.82rem">curl -X POST {{ site_url }}/api/v1/requests/ \
+  -H "Authorization: Bearer hf_..." -H "Content-Type: application/json" \
+  -d '{"recipient":{"name":"Ravi","phone":"98765 43210"},
+       "text":"Need his PAN card, Aadhaar and ask how he heard about this role"}'</pre></details>
+
+<h2>Your templates</h2>
+{% for t in templates %}<div class="card tpl"><div><b>{{ t.name }}</b><div class="small muted">{{ t.items.all|length }} items</div></div>
+<form method="post">{% csrf_token %}<input type="hidden" name="pack_id" value="{{ t.pk }}"><button class="btn danger sm" name="action" value="delete_template">Delete</button></form></div>
+{% empty %}<p class="muted">Save any request as a template from its page, or tick "Save as template" when you send one.</p>{% endfor %}
+{% endblock %}

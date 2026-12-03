@@ -18,5 +18,7 @@ class Command(BaseCommand):
             Membership.objects.create(user=user, org=org)
             req = services.create_request(org, user, "Onboarding for Sample Roofing", "Sample Roofing", "roof@example.com",
                                           pack=Pack.objects.get(slug="subcontractor-onboarding"))
-            self.stdout.write(f"Recipient link: /r/{req.token}/")
+            hire = services.create_request(org, user, "Joining documents", "Priya Nair", phone="9876543210",
+                                           pack=Pack.objects.get(slug="candidate-onboarding-india"))
+            self.stdout.write(f"Recipient links: /r/{req.token}/  /r/{hire.token}/")
         self.stdout.write("Sign in as demo@example.com / demo-password-123")

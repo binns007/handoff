@@ -1,0 +1,32 @@
+{% extends "core/recipient_base.html" %}{% load static %}{% block title %}{{ req.org.name }} · {{ req.title }}{% endblock %}
+{% block body %}
+<div class="flow" id="flow">
+<header class="fhead"><span class="logo" aria-hidden="true">{{ req.org.name|slice:":1"|upper }}</span><b>{{ req.org.name }}</b><span class="of" id="of"></span></header>
+<div class="rail" id="rail" role="group" aria-label="Your progress"></div>
+<div class="screens" id="screens">
+<section class="screen hello on" id="hello">
+{% if req.status == 'complete' %}<div class="done-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.500"/></svg></div>
+<h1 style="text-align:center">You're all set</h1><p class="help" style="text-align:center">Everything has been checked and sent to {{ req.org.name }}. You can close this page.</p>
+{% else %}
+<h1>Hi {{ data.firstName }}. {{ req.org.name }} needs {{ items|length }} thing{{ items|length|pluralize }} from you.</h1>
+<p class="help">It takes a few minutes. You can use your phone's camera, and you can stop and come back to this link any time.</p>
+{% if req.message %}<p class="note">{{ req.message }}</p>{% endif %}
+{% if req.recipient_done %}<p class="msg success">Thanks. A person at {{ req.org.name }} is reviewing it and will only contact you if something needs fixing.</p>{% endif %}
+{% endif %}
+<ul class="list">{% for i in items %}<li class="{{ i.status }}">{% if req.consent_at and req.status == 'open' and i.status != 'verified' %}<a href="{% url 'r_item' req.token i.pk %}" style="display:contents;color:inherit;text-decoration:none">{% endif %}
+<span class="tick" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>{{ i.label }}{% if not i.required %} <small>(optional)</small>{% endif %}</span>
+<small>{% if i.status == 'verified' %}Done{% elif i.status == 'needs_review' %}A person is reviewing it{% elif i.status == 'needs_fix' %}Needs a fix{% else %}To do{% endif %}</small>
+{% if req.consent_at and req.status == 'open' and i.status != 'verified' %}</a>{% endif %}</li>{% endfor %}</ul>
+{% if req.status == 'open' and not req.consent_at %}
+<form method="post" class="consent">{% csrf_token %}<p>{{ req.org.name }} will receive what you share and keep it securely for this request only.</p>
+<label class="check" for="consent"><input id="consent" type="checkbox" name="consent" value="1" required><span>I agree to share these items with {{ req.org.name }}.</span></label>
+<button class="btn big" style="margin-top:1rem">Start</button></form>{% endif %}
+<p class="legal"><svg class="icon"><use href="#i-shield"/></svg> Private link. Encrypted in transit. No account needed.</p>
+</section>
+</div>
+</div>
+<div class="dock" id="dock" hidden><div class="inner" id="dock-inner"></div></div>
+<form id="csrf-form" hidden>{% csrf_token %}</form>
+{{ data|json_script:"flow-data" }}
+<script src="{% static 'core/flow.js' %}" defer></script>
+{% endblock %}

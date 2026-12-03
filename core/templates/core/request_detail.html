@@ -1,19 +1,41 @@
-{% extends "core/base.html" %}{% block title %}{{ req.title }} · Handoff{% endblock %}
+{% extends "core/base.html" %}{% load handoff %}{% block title %}{{ req.recipient_name }} · Handoff{% endblock %}
 {% block content %}
-<div class="bar"><div><h1>{{ req.title }}</h1><p class="muted">For {{ req.recipient_name }}{% if req.recipient_email %} · {{ req.recipient_email }}{% endif %}{% if req.recipient_phone %} · {{ req.recipient_phone }}{% endif %}</p></div><span class="badge st-{{ req.status }}">{{ req.get_status_display }}</span></div>
-{% include "core/_track.html" %}
+<p><a class="small" href="{% url 'dashboard' %}"><svg class="icon"><use href="#i-left"/></svg> All requests</a></p>
+<div class="bar"><div class="row" style="justify-content:flex-start;gap:.9rem"><span class="avatar" aria-hidden="true">{{ req.recipient_name|slice:":1"|upper }}</span>
+<div><h1 style="margin:0">{{ req.recipient_name }}</h1><p class="muted" style="margin:0">{{ req.title }}</p></div></div>
+<span class="badge st-{{ req.status }}">{{ req.get_status_display }}</span></div>
+
+{% include "core/_track.html" with r=req %}
+<p class="muted small">{{ req.verified_count }} of {{ req.required_count }} verified
+{% if req.status == 'open' %} &middot; {% if req.opened_at %}Opened {{ req.opened_at|timesince }} ago{% else %}Hasn't opened the link yet{% endif %}
+{% if req.last_activity_at %} &middot; Last active {{ req.last_activity_at|timesince }} ago{% endif %}
+{% if req.due_at %} &middot; <span {% if req.is_overdue %}class="err"{% endif %}>Due {{ req.due_at|date:"j M" }}</span>{% endif %}
+{% if req.reminder_count %} &middot; {{ req.reminder_count }} reminder{{ req.reminder_count|pluralize }} sent{% endif %}{% endif %}
+{% if req.status == 'complete' %} &middot; {% if req.days_to_complete == 0 %}Finished the same day{% else %}Finished in {{ req.days_to_complete }} day{{ req.days_to_complete|pluralize }}{% endif %}{% endif %}</p>
+
+{% if req.status == 'open' %}
+<div class="card share"><code id="link">{{ link }}</code>
+<button class="btn sm" type="button" data-copy="{{ link }}"><svg class="icon"><use href="#i-copy"/></svg><span>Copy link</span></button>
+<a class="btn sm quiet" target="_blank" rel="noopener" href="{{ wa_link }}"><svg class="icon"><use href="#i-whatsapp"/></svg>WhatsApp</a>
+<button class="btn sm quiet" type="button" data-copy="{{ share_text }}"><svg class="icon"><use href="#i-copy"/></svg><span>Copy message</span></button></div>
+{% endif %}
+{% if req.message %}<p class="note">{{ req.message }}</p>{% endif %}
+
 <div class="actions">
-{% if req.status == 'open' %}<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn ghost" name="action" value="remind">Send reminder</button></form>
-<form method="post" action="{% url 'request_action' req.pk %}" onsubmit="return confirm('Cancel this request? The link will stop working.')">{% csrf_token %}<button class="btn ghost danger" name="action" value="cancel">Cancel request</button></form>{% endif %}
-{% if req.status == 'complete' %}<a class="btn" href="{% url 'request_zip' req.pk %}">Download packet (zip)</a>
-<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn ghost" name="action" value="redeliver">Send to webhook again</button></form>{% endif %}</div>
-{% if req.status == 'open' %}<p class="muted small">Recipient link (already sent): <code>{{ link }}</code></p>{% endif %}
+{% if req.status == 'open' %}
+{% if not req.recipient_done %}<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn quiet" name="action" value="remind"><svg class="icon"><use href="#i-send"/></svg>Send a reminder</button></form>{% endif %}
+<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn quiet" name="action" value="extend">Give 14 more days</button></form>
+<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn danger" name="action" value="cancel">Cancel request</button></form>
+{% elif req.status == 'expired' %}<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn" name="action" value="extend">Reopen for 14 days</button></form>{% endif %}
+<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn quiet" name="action" value="template">Save as template</button></form>
+{% if req.status == 'complete' %}<a class="btn" href="{% url 'request_zip' req.pk %}">Download packet</a>
+{% if req.org.webhook_url %}<form method="post" action="{% url 'request_action' req.pk %}">{% csrf_token %}<button class="btn quiet" name="action" value="redeliver">Send to your system again</button></form>{% endif %}{% endif %}
+</div>
+{% if req.status == 'complete' and req.org.webhook_url %}<p class="small muted">Delivery to your system: <span class="badge st-{% if req.delivery_status == 'delivered' %}verified{% elif req.delivery_status == 'failed' %}needs_fix{% else %}pending{% endif %}">{{ req.get_delivery_status_display }}</span></p>{% endif %}
+
 <h2>Items</h2>
-{% for i in req.items.all %}<div class="card item"><div class="itemhead"><div><strong>{{ i.label }}</strong>{% if not i.required %} <span class="muted">(optional)</span>{% endif %}
-<div class="muted small">{{ i.message }}{% if i.text_value %} Answer: <strong>{{ i.text_value }}</strong>{% endif %}</div></div><span class="badge st-{{ i.status }}">{{ i.get_status_display }}</span></div>
-{% for s in i.submissions.all %}<div class="sub small"><a href="{% url 'submission_file' req.pk s.pk %}?view=1" target="_blank" rel="noopener">{{ s.original_name }}</a> · {{ s.created_at|date:"M j, g:i a" }} · {{ s.get_status_display }}{% for c in s.result.checks %} · {{ c.name }}: {% if c.ok %}ok{% elif c.ok == False %}failed{% else %}not checked{% endif %}{% endfor %}</div>{% endfor %}
-{% if i.status == 'needs_review' or i.status == 'needs_fix' and i.submissions.all %}{% if req.status == 'open' %}
-<form method="post" action="{% url 'item_review' req.pk i.pk %}" class="review">{% csrf_token %}<input name="note" placeholder="Note to recipient (optional)" maxlength="300">
-<button class="btn" name="decision" value="approve">Approve</button><button class="btn ghost danger" name="decision" value="reject">Ask for a new one</button></form>{% endif %}{% endif %}</div>{% endfor %}
-<h2>Activity</h2><ul class="log">{% for e in events %}<li><span class="muted">{{ e.created_at|date:"M j, g:i a" }}</span> {{ e.action }} <span class="muted">by {{ e.actor }}</span></li>{% endfor %}</ul>
+{% for item in req.items.all %}{% include "core/_item_card.html" with item=item %}{% endfor %}
+
+<h2>Activity</h2>
+<ul class="log">{% for e in events %}<li><b>{{ e.created_at|date:"j M, g:i a" }}</b> &middot; {{ e.action|event_label }}{% if e.detail.item %}: {{ e.detail.item }}{% endif %}<span class="muted small"> by {{ e.actor }}</span></li>{% empty %}<li class="muted">Nothing yet.</li>{% endfor %}</ul>
 {% endblock %}

@@ -21,6 +21,9 @@ def _sha(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+DEFAULT_BRAND = "#0B6B5F"
+
+
 class Organization(models.Model):
     name = models.CharField(max_length=120)
     webhook_url = models.URLField(blank=True)
@@ -28,10 +31,19 @@ class Organization(models.Model):
     reminder_every_days = models.PositiveSmallIntegerField(default=2)
     max_reminders = models.PositiveSmallIntegerField(default=4)
     retention_days = models.PositiveIntegerField(default=365)
+    brand_color = models.CharField(max_length=7, default=DEFAULT_BRAND)
+    ai_validation = models.BooleanField(default=True)  # let AI read uploads (only if an API key is configured)
+    notify_on_complete = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
+
+    @property
+    def brand(self):
+        """Brand colour, guaranteed to be a plain #RRGGBB so it is safe to place in a stylesheet."""
+        import re
+        return self.brand_color if re.fullmatch(r"#[0-9A-Fa-f]{6}", self.brand_color or "") else DEFAULT_BRAND
 
 
 class Membership(models.Model):
@@ -75,18 +87,29 @@ class ItemStatus:
     CHOICES = [(PENDING, "Waiting"), (VERIFIED, "Verified"), (NEEDS_FIX, "Needs a fix"), (NEEDS_REVIEW, "In review")]
 
 
-DOCUMENT, TEXT = "document", "text"
-KIND_CHOICES = [(DOCUMENT, "Document"), (TEXT, "Text answer")]
+DOCUMENT, TEXT, LONGTEXT, CHOICE, DATE, YESNO, SIGNATURE = (
+    "document", "text", "longtext", "choice", "date", "yesno", "signature")
+KIND_CHOICES = [(DOCUMENT, "Document"), (TEXT, "Short answer"), (LONGTEXT, "Long answer"), (CHOICE, "Pick one"),
+                (DATE, "Date"), (YESNO, "Yes or no"), (SIGNATURE, "Signature")]
+FILE_KINDS = (DOCUMENT, SIGNATURE)
+ANSWER_KINDS = (TEXT, LONGTEXT, CHOICE, DATE, YESNO)
+ALL_KINDS = tuple(k for k, _ in KIND_CHOICES)
 
 
 class Pack(models.Model):
+    """A reusable checklist. org=None means a built-in industry pack; otherwise a template saved by that business."""
     slug = models.SlugField(unique=True)
     name = models.CharField(max_length=120)
     industry = models.CharField(max_length=80)
     description = models.CharField(max_length=300, blank=True)
+    org = models.ForeignKey(Organization, null=True, blank=True, on_delete=models.CASCADE, related_name="templates")
 
     class Meta:
         ordering = ["industry", "name"]
+
+    @property
+    def is_custom(self):
+        return self.org_id is not None
 
     def __str__(self):
         return f"{self.industry}: {self.name}"
@@ -125,10 +148,13 @@ class Request(models.Model):
     due_at = models.DateField(null=True, blank=True)
     expires_at = models.DateTimeField(default=default_expiry)
     consent_at = models.DateTimeField(null=True, blank=True)
+    opened_at = models.DateTimeField(null=True, blank=True)  # first time the recipient opened the link
+    last_activity_at = models.DateTimeField(null=True, blank=True)  # last thing the recipient did
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     last_reminded_at = models.DateTimeField(null=True, blank=True)
     reminder_count = models.PositiveSmallIntegerField(default=0)
+    escalated_at = models.DateTimeField(null=True, blank=True)  # when staff was told this one is stuck
     delivery_status = models.CharField(max_length=15, choices=DELIVERY_CHOICES, default=NOT_CONFIGURED)
     delivery_attempts = models.PositiveSmallIntegerField(default=0)
     last_delivery_attempt_at = models.DateTimeField(null=True, blank=True)
@@ -146,6 +172,16 @@ class Request(models.Model):
         return self.status == self.EXPIRED or (self.status == self.OPEN and timezone.now() >= self.expires_at)
 
     @property
+    def is_overdue(self):
+        return bool(self.status == self.OPEN and self.due_at and self.due_at < timezone.localdate())
+
+    @property
+    def days_to_complete(self):
+        if self.completed_at:
+            return max(0, (self.completed_at - self.created_at).days)
+        return None
+
+    @property
     def required_items(self):
         return [i for i in self.items.all() if i.required]
 
@@ -156,6 +192,15 @@ class Request(models.Model):
     @property
     def required_count(self):
         return len(self.required_items)
+
+    @property
+    def percent(self):
+        total = self.required_count
+        return int(100 * self.verified_count / total) if total else 0
+
+    @property
+    def review_count(self):
+        return sum(1 for i in self.items.all() if i.status == ItemStatus.NEEDS_REVIEW)
 
     @property
     def recipient_done(self):
@@ -184,11 +229,19 @@ class RequestItem(models.Model):
     order = models.PositiveSmallIntegerField(default=0)
     status = models.CharField(max_length=15, choices=ItemStatus.CHOICES, default=ItemStatus.PENDING)
     message = models.CharField(max_length=300, blank=True)
-    text_value = models.CharField(max_length=500, blank=True)
+    text_value = models.TextField(blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["order", "id"]
+
+    @property
+    def is_file(self):
+        return self.kind in FILE_KINDS
+
+    @property
+    def options(self):
+        return list((self.rules or {}).get("options") or [])
 
     def __str__(self):
         return self.label
@@ -214,6 +267,10 @@ class Submission(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+    @property
+    def is_image(self):
+        return self.content_type in ("png", "jpg")
 
 
 class AuditEvent(models.Model):

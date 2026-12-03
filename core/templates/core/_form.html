@@ -1,3 +1,6 @@
-{% if form.non_field_errors %}<p class="msg error">{{ form.non_field_errors|join:" " }}</p>{% endif %}
-{% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}
-{% if f.help_text %}<small>{{ f.help_text }}</small>{% endif %}{% for e in f.errors %}<small class="err">{{ e }}</small>{% endfor %}</div>{% endfor %}
+{% if form.non_field_errors %}<div class="msg error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% for f in form %}{% if not f.is_hidden %}<div class="field">
+{% if f.field.widget.input_type == 'checkbox' %}<label class="check" for="{{ f.id_for_label }}">{{ f }}<span>{{ f.label }}</span></label>
+{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% endif %}
+{% if f.help_text %}<small>{{ f.help_text }}</small>{% endif %}
+{% for e in f.errors %}<small class="err" role="alert">{{ e }}</small>{% endfor %}</div>{% else %}{{ f }}{% endif %}{% endfor %}

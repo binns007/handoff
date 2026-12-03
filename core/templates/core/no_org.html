@@ -1,2 +1,4 @@
-{% extends "core/base.html" %}{% block content %}<section class="narrow"><h1>No business linked to this account</h1>
-<p>Ask an administrator to add you to a business, or sign up with a different email.</p></section>{% endblock %}
+{% extends "core/base.html" %}{% block title %}No business · Handoff{% endblock %}
+{% block content %}<section class="narrow empty"><h2>This account isn't linked to a business yet</h2>
+<p>Ask the owner to add you, or create a new account for your business.</p>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn quiet">Sign out</button></form></section>{% endblock %}

@@ -3,17 +3,23 @@ services:
     image: postgres:16
     environment: {POSTGRES_USER: handoff, POSTGRES_PASSWORD: handoff, POSTGRES_DB: handoff}
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U handoff"], interval: 5s, timeout: 3s, retries: 10}
+  redis:
+    image: redis:7-alpine
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10}
   web:
     build: .
     env_file: .env
-    depends_on: [db]
+    depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
     ports: ["8000:8000"]
     volumes: [media:/data/private_media]
-  scheduler:   # reminders, webhook retries, retention purge
+    restart: unless-stopped
+  scheduler:   # reminders + escalation, webhook retries, retention purge
     build: .
     env_file: .env
     depends_on: [web]
     volumes: [media:/data/private_media]
+    restart: unless-stopped
     command: >
       sh -c 'while true; do
       python manage.py retry_deliveries; python manage.py send_reminders;

@@ -1,14 +1,17 @@
-{% extends "core/recipient_base.html" %}
-{% block content %}
-<p><a href="{% url 'r_home' req.token %}">Back to the list</a></p>
-<h1>{{ item.label }}</h1>
-{% if item.help_text %}<p class="muted">{{ item.help_text }}</p>{% endif %}
+{% extends "core/recipient_base.html" %}{% block title %}{{ item.label }}{% endblock %}
+{% block body %}<div class="flow"><header class="fhead"><span class="logo" aria-hidden="true">{{ req.org.name|slice:":1"|upper }}</span><b>{{ req.org.name }}</b></header>
+<section class="screen on"><p><a href="{% url 'r_home' req.token %}"><svg class="icon"><use href="#i-left"/></svg> Back to the list</a></p>
+{% include "core/_messages.html" %}
+<h1>{{ item.label }}</h1>{% if item.help_text %}<p class="help">{{ item.help_text }}</p>{% endif %}
 {% if item.status == 'needs_fix' and item.message %}<p class="msg error">{{ item.message }}</p>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
-{% if item.kind == 'document' %}<label class="drop" for="id_file"><span>Take a photo or choose a file</span><small>PDF, JPG or PNG, up to 15 MB</small></label>
-<input id="id_file" type="file" name="file" accept="application/pdf,image/*" required>
-<button class="btn big" id="go">Upload</button>
+{% if item.kind == 'document' or item.kind == 'signature' %}
+<label class="drop" for="id_file"><span class="big-ico"><svg class="icon"><use href="#i-camera"/></svg></span><strong>{% if item.kind == 'signature' %}Upload a photo of your signature{% else %}Take a photo or choose a file{% endif %}</strong><small>PDF, JPG or PNG</small></label>
+<input id="id_file" type="file" name="file" accept="application/pdf,image/*" required style="margin-top:1rem">
+<button class="btn big" style="margin-top:1rem">Upload</button>
+{% elif item.kind == 'choice' %}<div class="choices">{% for o in item.options %}<label class="choice"><input type="radio" name="value" value="{{ o }}" required style="margin:0"> {{ o }}</label>{% endfor %}</div><button class="btn big" style="margin-top:1rem">Save answer</button>
+{% elif item.kind == 'yesno' %}<div class="yn"><label class="choice"><input type="radio" name="value" value="Yes" required style="margin:0"> Yes</label><label class="choice"><input type="radio" name="value" value="No" style="margin:0"> No</label></div><button class="btn big" style="margin-top:1rem">Save answer</button>
+{% elif item.kind == 'date' %}<div class="field"><label for="id_value">Pick a date</label><input id="id_value" type="date" name="value" required></div><button class="btn big">Save answer</button>
+{% elif item.kind == 'longtext' %}<div class="field"><label for="id_value">Your answer</label><textarea id="id_value" name="value" rows="5" maxlength="2000" required></textarea></div><button class="btn big">Save answer</button>
 {% else %}<div class="field"><label for="id_value">Your answer</label><input id="id_value" name="value" maxlength="500" required autocomplete="off"></div><button class="btn big">Save answer</button>{% endif %}
-</form>
-<script>document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit',function(){var b=f.querySelector('button.btn');if(b){b.disabled=true;b.textContent='Checking…';}});});</script>
-{% endblock %}
+</form></section></div>{% endblock %}

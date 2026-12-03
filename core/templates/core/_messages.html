@@ -1,1 +1,1 @@
-{% if messages %}<div class="msgs" role="status">{% for m in messages %}<p class="msg {{ m.tags }}">{{ m }}</p>{% endfor %}</div>{% endif %}
+{% if messages %}<div class="msgs" role="status" aria-live="polite">{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}</div>{% endif %}
